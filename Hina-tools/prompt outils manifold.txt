@@ -1,0 +1,35 @@
+Ajoutes une fenetres d'outils en suivant ce prompts:
+
+Agis en tant qu'expert développeur Python pour Blender (API bpy et bmesh, compatible Blender 4.2 à 5.2+ LTS).
+Écris le code complet d'un add-on Blender prêt à être installé (avec bl_info, classes, propriétés de scène, enregistrement/désenregistrement) qui ajoute un panneau dans la barre latérale droite du Viewport 3D (N-Panel) dédié au nettoyage sécurisé de maillages et à la vérification pour l'impression 3D.
+
+Spécifications techniques obligatoires :
+
+1. Boutons et Opérateurs à implémenter :
+	• Bouton 1 : "Dissolution limitée sécurisée" (Safe Limited Dissolve)
+		• Doit fonctionner en Mode Objet (sur tout le maillage) comme en Mode Édition (sur la sélection, ou sur tout l'objet si rien n'est sélectionné).
+		• Protection anti-casse manifold :
+			1. Vérifie d'abord via bmesh si l'objet était manifold avant l'opération.
+			2. Exécute bpy.ops.mesh.dissolve_limited avec un angle strict par défaut de 0.00872665 radians (0.5 degré) (ajustable dans F9) pour ne dissoudre que les zones strictement planes sans déformer les chanfreins ni les courbes.
+			3. Vérifie immédiatement après via bmesh si des arêtes/sommets sont devenus non-manifold (cas fréquent des N-gons percés d'un trou).
+			4. Réparation automatique des N-gons à trous : Si l'opération a créé des erreurs non-manifold sur une face nouvellement dissoute, sélectionne automatiquement les faces à plus de 4 côtés (len(face.verts) > 4) qui touchent une arête non-manifold, les triangule (bmesh.ops.triangulate en méthode 'BEAUTY') puis tente un tris_to_quads local pour conserver un maillage propre ET 100 % manifold.
+			5. Met à jour automatiquement le diagnostic manifold de la scène après l'opération.
+	• Bouton 2 : "Aplanir la sélection" (Make Planar)
+		• Actif uniquement en Mode Édition lorsque des faces ou des sommets sont sélectionnés.
+		• Exécute bpy.ops.mesh.face_make_planar(repeat=5) (paramètre repeat ajustable dans F9) pour éliminer les micro-marches, puis met à jour le diagnostic manifold.
+	• Bouton 3 : "Vérifier Manifold"
+		• Analyse le maillage actif via bmesh (en Mode Objet ou Édition) pour détecter tout défaut :
+			• Arêtes non-manifold (not edge.is_manifold) ou à normales inversées (not edge.is_contiguous).
+			• Sommets isolés ou non-manifold (not vert.is_manifold).
+		• Stocke le résultat dans des propriétés de scène (scene.is_mesh_manifold et scene.manifold_checked).
+		• Aide visuelle : Si l'objet n'est pas manifold, bascule en Mode Édition (mode arêtes/sommets), désélectionne tout et sélectionne automatiquement tous les éléments non-manifold fautifs pour que l'utilisateur les voie immédiatement en orange.
+2. Affichage dynamique du diagnostic dans le panneau :
+	• Juste sous le bouton "Vérifier Manifold", affiche dynamiquement :
+		• Si valide : "L'objet est manifold" (avec l'icône 'CHECKMARK').
+		• Si invalide : "L'objet n'est pas manifold" (avec l'icône 'ERROR').
+		• (Avant la première analyse sur l'objet actif : "Cliquez pour vérifier le maillage").
+	• Texte statique obligatoire en dessous : Affiche systématiquement en dessous du diagnostic (en texte lisible sur une ou deux lignes) la phrase exacte :
+"Utiliser le plugin 3D Print pour des vérifications additionnelles"
+3. Qualité du code :
+	• Code propre, robuste (gestion propre de bmesh.from_edit_mesh vs bm.from_mesh selon le mode actif, sans fuite mémoire avec bm.free()), commenté en français, sans dépendances externes.
+	• Fournis également les instructions rapides d'installation dans Blender 5.2 LTS

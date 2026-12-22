@@ -1,0 +1,32 @@
+Je développe un add-on Blender 5.2 (Python 3.13) orienté nettoyage de scans, CAO Fusion 360 et opérations booléennes. 
+
+Je veux un nouveau panneau que l'on appel "alignement 3 points"
+
+Spécifications techniques :
+1. **Flux utilisateur idéal (Modal Operator ou en 2 étapes simples)** :
+   - L'utilisateur sélectionne les objets à déplacer (sources) et l'objet de référence (cible / actif).
+   - Comme `bmesh` ne conserve pas toujours l'ordre de sélection des sommets quand on passe en Object Mode, implémente soit :
+     a) Un opérateur modal interactif où l'utilisateur clique successivement 3 sommets sur la source (ou le groupe source) puis les 3 sommets correspondants sur la cible (avec raycast `scene.ray_cast` + snap au sommet le plus proche via `KDTree` et affichage visuel des points cliqués via `gpu` / `blf`).
+     b) Ou une approche en 2 boutons dans l'UI ("1. Enregistrer 3 points Source" / "2. Aligner sur 3 points Cible") en lisant `bm.select_history` en Edit Mode pour garantir l'ordre exact des 3 sommets sélectionnés.
+   *(Privilégie l'approche la plus robuste et idiomatique pour Blender 5.2, par exemple en utilisant `bm.select_history` en Edit Mode).*
+
+2. **Calcul mathématique (`mathutils`)** :
+   - À partir des 3 coordonnées monde `(p1, p2, p3)` de la source et `(t1, t2, t3)` de la cible :
+     - Calcule un repère orthonormé local pour chaque triplet : `X = (p2 - p1).normalized()`, `Z = X.cross(p3 - p1).normalized()`, `Y = Z.cross(X).normalized()`.
+     - Construis les matrices 4x4 `M_source` et `M_target` avec `p1` et `t1` comme translation.
+     - Calcule la matrice de transformation : `T = M_target @ M_source.inverted()`.
+   - Applique `obj.matrix_world = T @ obj.matrix_world` à **tous** les objets sources sélectionnés pour qu'ils se déplacent d'un bloc en conservant leur position relative.
+
+3. **Sécurité & Ergonomie** :
+   - Vérifie que les points ne sont pas colinéaires avant de calculer le produit vectoriel (affiche un `self.report({'ERROR'}, ...)` clair le cas échéant).
+   - L'objet cible ne doit jamais être déplacé.
+   - Ajoute `bl_options = {'REGISTER', 'UNDO'}` pour permettre le `Ctrl + Z`.
+   - Respecte l'architecture et les conventions de nommage déjà présentes dans mon projet.
+
+Utilisation / expérience utilisateur:
+Je pense que le plus intuitif ici c'est d'avoir 3 étapes:
+- un bouton "sélectionner 3 points de départ", cela passe en mode edition la sélection d'objet actuel et en mode sommet, l'utilisateur doit cliquer sur des points qui vont s'ajouter automatiquement dans une liste, on colorise chaque points avec un code couleur différent et si possible on ajoute un label "A-B-C", cette coloration et ces labels doivent rester jusqu'à la fin de l'opération. L'utilisateur peux, avec un petit bouton "X" a côté de chaque points sélectionné dans la liste affichée dans le panneau, editer sa sélection, le script attendra toujours dans l'orde A-B-C et si B est supprimé, alors C devient B et C doit être sélectionné.
+- un bouton "OK" permet de passer à l'étape suivante, il déselectionne tout repasse en mode objet et affiche le texte "Veuillez sélectionner les objets cibles puis cliquer sur "suivant"
+- le bouton suivant, bascule à nouveau en mode édition, sommet et affiche le texte "Veuillez sélectionner 3 points cible"
+- Le même procédé que dans l'étape 1 s'affiche ici, avec une sélection de 3 points qui vont s'afficher, nommés "DA DB DC", et un bouton "Aligner !"
+- Lorsque le bouton aligné est cliqué, on affiche: "Valider" (efface toutes les aides visuelles et l'addon se réinitialise) et "Annuler" (qui annule toutes les opérations)

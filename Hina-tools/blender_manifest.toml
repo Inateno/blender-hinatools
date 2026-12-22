@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+
+id = "hina_tools"
+version = "1.2.7"
+name = "Hina-tools"
+tagline = "Plan, lissage, alignement, fusion et nettoyage"
+maintainer = "Codex Assistant"
+type = "add-on"
+
+license = ["SPDX:GPL-3.0-or-later"]
+
+blender_version_min = "4.2.0"
+
+tags = ["Modeling"]
